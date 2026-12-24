@@ -1,3 +1,10 @@
+## 11.0.0
+- Sync with latest updates on Stripe interface
+
+## 10.0.0
+
+- bugfixes
+
 ## 9.0.0
 
 **Breaking changes**

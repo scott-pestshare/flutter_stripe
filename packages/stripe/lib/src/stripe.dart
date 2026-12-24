@@ -522,7 +522,7 @@ class Stripe {
   ///
   /// Returns a single-use token.
   ///
-  /// Throws [StripeError] in case creating the token fails.
+  /// Throws [StripeException] in case creating the token fails.
   Future<String?> createTokenForCVCUpdate(String cvc) async {
     await _awaitForSettings();
     try {
@@ -705,6 +705,7 @@ class Stripe {
     /// The name and email is required.
     required CollectBankAccountParams params,
   }) async {
+    await _awaitForSettings();
     return await _platform.collectBankAccount(
       isPaymentIntent: isPaymentIntent,
       clientSecret: clientSecret,
@@ -728,6 +729,7 @@ class Stripe {
     /// Parameters to verify the microdeposits.
     required VerifyMicroDepositsParams params,
   }) async {
+    await _awaitForSettings();
     return await _platform.verifyPaymentIntentWithMicrodeposits(
       isPaymentIntent: isPaymentIntent,
       clientSecret: clientSecret,
@@ -772,6 +774,7 @@ class Stripe {
     CollectBankAccountTokenParams params =
         const CollectBankAccountTokenParams(),
   }) async {
+    await _awaitForSettings();
     try {
       return await _platform.collectBankAccountToken(
         clientSecret: clientSecret,
@@ -794,6 +797,7 @@ class Stripe {
     CollectFinancialConnectionsAccountsParams params =
         const CollectFinancialConnectionsAccountsParams(),
   }) async {
+    await _awaitForSettings();
     try {
       return await _platform.collectFinancialConnectionsAccounts(
         clientSecret: clientSecret,
