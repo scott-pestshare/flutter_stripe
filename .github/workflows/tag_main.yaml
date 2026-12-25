@@ -1,0 +1,55 @@
+name: tag main
+
+# Tags every commit that lands on main so consumers of this fork (which pull the
+# packages as git dependencies) can pin an immutable ref instead of tracking
+# main. Tags look like `pestshare-v<flutter_stripe version>-<n>`, where <n>
+# counts up for each merge on top of the same upstream version, e.g.
+# `pestshare-v15.0.0-1`, `pestshare-v15.0.0-2`, then `pestshare-v16.0.0-1`.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tag-main
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: tag
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Create and push tag"
+        run: |
+          set -euo pipefail
+
+          existing=$(git tag --points-at HEAD --list 'pestshare-v*' | head -n 1)
+          if [ -n "$existing" ]; then
+            echo "HEAD is already tagged as $existing, nothing to do."
+            echo "Already tagged: \`$existing\`" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          version=$(sed -n 's/^version:[[:space:]]*//p' packages/stripe/pubspec.yaml | head -n 1)
+          if [ -z "$version" ]; then
+            echo "Could not read the version from packages/stripe/pubspec.yaml" >&2
+            exit 1
+          fi
+
+          prefix="pestshare-v${version}-"
+          last=$(git tag --list "${prefix}*" | sed "s/^${prefix}//" | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)
+          tag="${prefix}$(( ${last:-0} + 1 ))"
+
+          git tag "$tag"
+          git push origin "refs/tags/$tag"
+          echo "Tagged ${GITHUB_SHA} as \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
