@@ -1,3 +1,39 @@
+## 17.0.0
+
+**Breaking changes**
+- #2524 Android: the minimum supported Android version is now 7.0 (API level 24), and your app must compile against Android API level 37 or higher. Flutter's default `compileSdkVersion` is still 36, so most apps need to set `compileSdk 37` in `android/app/build.gradle`. Building now also requires Android Gradle plugin 9.1.1 or higher with Gradle 9.3.1 or higher.
+- #2524 The native SDKs moved to newer Stripe API versions, so some raw response fields and error codes changed — on iOS, failed bank redirect and Klarna payments now report more specific error codes. Your server can keep using its own API version.
+- #2524 Android: `AddressSheetParams.googlePlacesApiKey` is deprecated and no longer has any effect, because stripe-android 24.0.0 removed it. Address autocomplete now works without a Google Places API key, which also means it is always enabled — previously it was disabled unless you supplied a key.
+
+**Features**
+- #2524 Upgrade the native SDKs to their new majors: stripe-android 23.26.0 to [24.3.0](https://github.com/stripe/stripe-android/releases/tag/24.3.0) and stripe-ios 26.16.1 to [27.2.0](https://github.com/stripe/stripe-ios/releases/tag/27.2.0).
+
+**Fixes**
+- #2524 iOS: a default billing address is no longer dropped entirely when any of its fields is null. Partial addresses are now passed through, matching Android.
+- #2524 `BillingDetails.toJson` now serializes `address` as a map, so billing details that carry an address can be sent over a platform channel — `EmbeddedPaymentElement` passes its configuration as platform view creation params, which previously failed to encode.
+- #2521 add `onBehalfOf` to `IntentConfiguration`.
+
+
+## 16.0.0
+
+**Breaking changes**
+- #2506 iOS: CocoaPods is no longer supported. Stripe stopped publishing the iOS SDK to CocoaPods after 26.15.0, so the Stripe SDK is now resolved only through Swift Package Manager. Flutter 3.47 and later use Swift Package Manager by default, so only apps that turned it off are affected. See the README for how to turn it back on.
+- #2506 iOS: the minimum iOS version is 15.
+
+**Features**
+- #2506 Sync with Stripe React Native [0.85.1](https://github.com/stripe/stripe-react-native/releases/tag/v0.85.1) (stripe-android 23.26.0, stripe-ios 26.16.1).
+- #2506 Android: add `paymentMethodOrder` to `CustomerSheetInitParams`.
+
+**Fixes**
+- #2509 Financial Connections: `onEvent` on `collectBankAccount`, `collectBankAccountToken` and `collectFinancialConnectionsAccounts` now receives events on Android and iOS. Before, it was never called.
+- #2510 PaymentSheet: the result passed to `confirmCustomPaymentMethodCallback` now reaches the native SDK, so the sheet no longer hangs after a custom payment method is confirmed.
+- #2511 `collectBankAccount`, `verifyPaymentIntentWithMicrodeposits`, `collectBankAccountToken` and `collectFinancialConnectionsAccounts` now wait for Stripe settings to be applied, so they no longer fail with "Stripe has not been initialized" when they are the first Stripe call.
+- #2512 `createTokenForCVCUpdate` now throws a `StripeException` when token creation fails, instead of a `TypeError`.
+
+**Documentation**
+- #2506 The 3DS `timeout` is in minutes, not milliseconds.
+- #2513 #2514 iOS: note that `CardFormEditController(initialDetails: ...)` doesn't prefill the card form (see #2103).
+
 ## 15.0.0
 
 **Breaking changes**

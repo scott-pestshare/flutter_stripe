@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stripe_platform_interface/src/method_channel_stripe.dart';
 import 'package:stripe_platform_interface/stripe_platform_interface.dart';
@@ -300,6 +301,27 @@ void main() {
       });
     });
 
+    group('When createTokenForCVCUpdate fails', () {
+      setUp(() {
+        sut = MethodChannelStripe(
+          platformIsIos: true,
+          platformIsAndroid: false,
+          methodChannel: MethodChannelMock(
+            channelName: methodChannelName,
+            method: 'createTokenForCVCUpdate',
+            result: createErrorResponse('whoops'),
+          ).methodChannel,
+        );
+      });
+
+      test('It returns error', () async {
+        expect(
+          () async => await sut.createTokenForCVCUpdate('cvc'),
+          throwsA(const TypeMatcher<StripeException>()),
+        );
+      });
+    });
+
     group('handleNextAction', () {
       late PaymentIntent result;
 
@@ -483,6 +505,79 @@ void main() {
           expect((methods.first as Map)['id'], 'cpmt_test');
         },
       );
+
+      test('intentConfiguration sends onBehalfOf', () async {
+        final params = await serialize(
+          const SetupPaymentSheetParameters(
+            intentConfiguration: IntentConfiguration(
+              mode: IntentMode.paymentMode(currencyCode: 'USD', amount: 1000),
+              onBehalfOf: 'acct_test',
+            ),
+          ),
+        );
+        expect(
+          params['intentConfiguration'],
+          containsPair('onBehalfOf', 'acct_test'),
+        );
+      });
+    });
+
+    group('Custom payment method confirm callback', () {
+      test('It sends the result in the format native expects', () async {
+        const methodChannel = MethodChannel(
+          methodChannelName,
+          JSONMethodCodec(),
+        );
+        final calls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(methodChannel, (call) async {
+              calls.add(call);
+              return call.method == 'initPaymentSheet' ? {} : null;
+            });
+        sut = MethodChannelStripe(
+          platformIsIos: false,
+          platformIsAndroid: true,
+          methodChannel: methodChannel,
+        );
+        await sut.initialise(publishableKey: 'publishableKey');
+        await sut.initPaymentSheet(
+          SetupPaymentSheetParameters(
+            paymentIntentClientSecret: 'pi_test',
+            customPaymentMethodConfiguration: CustomPaymentMethodConfiguration(
+              customPaymentMethods: const [
+                CustomPaymentMethod(id: 'cpmt_test'),
+              ],
+              confirmCustomPaymentMethodCallback: (_, _, resultHandler) =>
+                  resultHandler(CustomPaymentMethodResultStatus.completed),
+            ),
+          ),
+        );
+
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .handlePlatformMessage(
+              methodChannelName,
+              methodChannel.codec.encodeMethodCall(
+                const MethodCall(
+                  'onCustomPaymentMethodConfirmHandlerCallback',
+                  {
+                    'customPaymentMethod': {'id': 'cpmt_test'},
+                    'billingDetails': {},
+                  },
+                ),
+              ),
+              null,
+            );
+
+        expect(
+          calls.last,
+          isMethodCall(
+            'customPaymentMethodConfirmHandlerCallback',
+            arguments: {
+              'params': {'status': 'completed'},
+            },
+          ),
+        );
+      });
     });
 
     group('Reset payment sheet', () {
@@ -771,6 +866,96 @@ void main() {
       test('It completes operation', () {
         expect(completer.isCompleted, true);
       });
+    });
+
+    group('Financial connections events', () {
+      const methodChannel = MethodChannel(methodChannelName, JSONMethodCodec());
+      const expectedEvent = FinancialConnectionsEvent(
+        name: FinancialConnectionsEventName.open,
+        financialConnectionsSessionId: 'fcsess_123',
+        metadata: FinancialConnectionsEventMetadata(),
+      );
+      late List<FinancialConnectionsEvent> events;
+
+      setUp(() async {
+        events = [];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(methodChannel, (call) async {
+              if (call.method == 'initialise') {
+                return null;
+              }
+              // Native emits events while the sheet is presented, before the
+              // call itself resolves.
+              await TestDefaultBinaryMessengerBinding
+                  .instance
+                  .defaultBinaryMessenger
+                  .handlePlatformMessage(
+                    methodChannelName,
+                    methodChannel.codec.encodeMethodCall(
+                      const MethodCall('onFinancialConnectionsEvent', {
+                        'name': 'open',
+                        'financialConnectionsSessionId': 'fcsess_123',
+                        'metadata': {},
+                      }),
+                    ),
+                    null,
+                  );
+              return createErrorResponse('whoops');
+            });
+        sut = MethodChannelStripe(
+          platformIsIos: false,
+          platformIsAndroid: true,
+          methodChannel: methodChannel,
+        );
+        await sut.initialise(publishableKey: 'publishableKey');
+      });
+
+      test('It forwards events emitted during collectBankAccount', () async {
+        await expectLater(
+          sut.collectBankAccount(
+            isPaymentIntent: true,
+            clientSecret: 'clientSecret',
+            params: CollectBankAccountParams(
+              paymentMethodData: const CollectBankAccountPaymentMethodData(
+                billingDetails: BillingDetails(name: 'name'),
+              ),
+              onEvent: events.add,
+            ),
+          ),
+          throwsA(const TypeMatcher<StripeException>()),
+        );
+        expect(events, [expectedEvent]);
+      });
+
+      test(
+        'It forwards events emitted during collectBankAccountToken',
+        () async {
+          await expectLater(
+            sut.collectBankAccountToken(
+              clientSecret: 'clientSecret',
+              params: CollectBankAccountTokenParams(onEvent: events.add),
+            ),
+            throwsA(const TypeMatcher<StripeException>()),
+          );
+          expect(events, [expectedEvent]);
+        },
+      );
+
+      test(
+        'It forwards events emitted during collectFinancialConnectionsAccounts',
+        () async {
+          await expectLater(
+            sut.collectFinancialConnectionsAccounts(
+              clientSecret: 'clientSecret',
+              params: CollectFinancialConnectionsAccountsParams(
+                onEvent: events.add,
+              ),
+            ),
+            throwsA(const TypeMatcher<StripeException>()),
+          );
+          expect(events, [expectedEvent]);
+        },
+      );
     });
   });
 }

@@ -99,19 +99,14 @@ class MethodChannelStripe extends StripePlatform {
         _confirmCustomPaymentMethodCallback!(method, billingDetails, (result) {
           _methodChannel.invokeMethod(
             'customPaymentMethodConfirmHandlerCallback',
-            {'result': result.name},
+            {
+              'params': {'status': result.name},
+            },
           );
         });
       } else if (call.method == 'onFinancialConnectionsEvent' &&
           _financialConnectionsEventHandler != null) {
-        final event = FinancialConnectionsEvent(
-          name: call.arguments['name'],
-          financialConnectionsSessionId:
-              call.arguments['financialConnectionsSessionId'],
-          metadata: FinancialConnectionsEventMetadata.fromJson(
-            call.arguments['metadata'],
-          ),
-        );
+        final event = FinancialConnectionsEvent.fromJson(call.arguments);
         _financialConnectionsEventHandler!(event);
       }
     });
@@ -170,12 +165,16 @@ class MethodChannelStripe extends StripePlatform {
 
   @override
   Future<String> createTokenForCVCUpdate(String cvc) async {
-    final result = await _methodChannel.invokeMapMethod(
+    final result = await _methodChannel.invokeMapMethod<String, dynamic>(
       'createTokenForCVCUpdate',
       {'cvc': cvc},
     );
 
-    return result.unfoldToNonNull()['tokenId'];
+    if (result!.containsKey('error')) {
+      throw ResultParser<void>(parseJson: (json) => {}).parseError(result);
+    }
+
+    return result['tokenId'];
   }
 
   @override
@@ -587,14 +586,14 @@ class MethodChannelStripe extends StripePlatform {
     required String clientSecret,
     required CollectBankAccountParams params,
   }) async {
+    _financialConnectionsEventHandler = params.onEvent;
+
     final result = await _methodChannel
         .invokeMapMethod<String, dynamic>('collectBankAccount', {
           'isPaymentIntent': isPaymentIntent,
           'params': params.toJson(),
           'clientSecret': clientSecret,
         });
-
-    _financialConnectionsEventHandler = params.onEvent;
 
     return CollectBankAccountResult.fromJson(result!);
   }
@@ -635,12 +634,12 @@ class MethodChannelStripe extends StripePlatform {
     required String clientSecret,
     required CollectBankAccountTokenParams params,
   }) async {
+    _financialConnectionsEventHandler = params.onEvent;
+
     final result = await _methodChannel.invokeMapMethod<String, dynamic>(
       'collectBankAccountToken',
       {'clientSecret': clientSecret, 'params': params.toJson()},
     );
-
-    _financialConnectionsEventHandler = params.onEvent;
 
     if (result!.containsKey('error')) {
       throw ResultParser<void>(parseJson: (json) => {}).parseError(result);
@@ -661,12 +660,12 @@ class MethodChannelStripe extends StripePlatform {
     CollectFinancialConnectionsAccountsParams? params =
         const CollectFinancialConnectionsAccountsParams(),
   }) async {
+    _financialConnectionsEventHandler = params?.onEvent;
+
     final result = await _methodChannel.invokeMapMethod<String, dynamic>(
       'collectFinancialConnectionsAccounts',
       {'clientSecret': clientSecret, 'params': params?.toJson()},
     );
-
-    _financialConnectionsEventHandler = params?.onEvent;
 
     if (result!.containsKey('error')) {
       throw ResultParser<void>(parseJson: (json) => {}).parseError(result);
